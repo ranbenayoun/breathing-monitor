@@ -1,0 +1,564 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Breathing Monitor</title>
+    <script src="https://cdn.plot.ly/plotly-2.27.0.min.js"></script>
+    <style>
+        :root {
+            --bg-primary: #0f172a;
+            --bg-secondary: #1e293b;
+            --bg-card: #334155;
+            --text-primary: #f8fafc;
+            --text-secondary: #94a3b8;
+            --accent-blue: #3b82f6;
+            --accent-green: #22c55e;
+            --accent-red: #ef4444;
+            --accent-purple: #8b5cf6;
+            --border-color: #475569;
+            --shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.3);
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            min-height: 100vh;
+            line-height: 1.6;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+
+        header {
+            text-align: center;
+            padding: 20px 0 30px;
+            border-bottom: 1px solid var(--border-color);
+            margin-bottom: 30px;
+        }
+
+        h1 {
+            font-size: 2rem;
+            font-weight: 700;
+            background: linear-gradient(135deg, var(--accent-blue), var(--accent-purple));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            margin-bottom: 8px;
+        }
+
+        .status-bar {
+            display: flex;
+            justify-content: center;
+            gap: 30px;
+            flex-wrap: wrap;
+        }
+
+        .status-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 0.9rem;
+            color: var(--text-secondary);
+        }
+
+        .status-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background: var(--accent-green);
+            animation: pulse 2s infinite;
+        }
+
+        .status-dot.disconnected {
+            background: var(--accent-red);
+            animation: none;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
+        .dashboard {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 24px;
+        }
+
+        @media (max-width: 1024px) {
+            .dashboard {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .card {
+            background: var(--bg-secondary);
+            border-radius: 16px;
+            padding: 20px;
+            box-shadow: var(--shadow);
+            border: 1px solid var(--border-color);
+        }
+
+        .card-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 16px;
+        }
+
+        .card-title {
+            font-size: 1.1rem;
+            font-weight: 600;
+            color: var(--text-primary);
+        }
+
+        .card-badge {
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-size: 0.8rem;
+            font-weight: 500;
+        }
+
+        .badge-blue { background: rgba(59, 130, 246, 0.2); color: var(--accent-blue); }
+        .badge-green { background: rgba(34, 197, 94, 0.2); color: var(--accent-green); }
+        .badge-red { background: rgba(239, 68, 68, 0.2); color: var(--accent-red); }
+        .badge-purple { background: rgba(139, 92, 246, 0.2); color: var(--accent-purple); }
+
+        .video-container {
+            position: relative;
+            width: 100%;
+            aspect-ratio: 1;
+            border-radius: 12px;
+            overflow: hidden;
+            background: var(--bg-card);
+        }
+
+        .video-feed {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        .video-overlay {
+            position: absolute;
+            bottom: 12px;
+            left: 12px;
+            right: 12px;
+            display: flex;
+            justify-content: space-between;
+            pointer-events: none;
+        }
+
+        .overlay-stat {
+            background: rgba(0, 0, 0, 0.7);
+            backdrop-filter: blur(8px);
+            padding: 8px 16px;
+            border-radius: 8px;
+            font-size: 0.85rem;
+        }
+
+        .stat-value {
+            font-size: 1.2rem;
+            font-weight: 700;
+            color: var(--accent-green);
+        }
+
+        .graph-container {
+            height: 250px;
+            width: 100%;
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 16px;
+            margin-bottom: 20px;
+        }
+
+        .stat-card {
+            background: var(--bg-card);
+            padding: 16px;
+            border-radius: 12px;
+            text-align: center;
+        }
+
+        .stat-label {
+            font-size: 0.8rem;
+            color: var(--text-secondary);
+            margin-bottom: 4px;
+        }
+
+        .stat-number {
+            font-size: 1.8rem;
+            font-weight: 700;
+        }
+
+        .stat-number.blue { color: var(--accent-blue); }
+        .stat-number.green { color: var(--accent-green); }
+        .stat-number.purple { color: var(--accent-purple); }
+
+        .full-width {
+            grid-column: 1 / -1;
+        }
+
+        .history-graph {
+            height: 300px;
+        }
+
+        footer {
+            text-align: center;
+            padding: 30px 0;
+            color: var(--text-secondary);
+            font-size: 0.85rem;
+            border-top: 1px solid var(--border-color);
+            margin-top: 30px;
+        }
+
+        /* Mobile adjustments */
+        @media (max-width: 640px) {
+            .container {
+                padding: 12px;
+            }
+
+            h1 {
+                font-size: 1.5rem;
+            }
+
+            .stats-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .card {
+                padding: 16px;
+            }
+
+            .graph-container {
+                height: 200px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>🫁 Breathing Monitor</h1>
+            <div class="status-bar">
+                <div class="status-item">
+                    <span class="status-dot" id="ws-status"></span>
+                    <span id="connection-text">Connecting...</span>
+                </div>
+                <div class="status-item">
+                    <span>Data Points:</span>
+                    <span id="data-points">0</span>
+                </div>
+                <div class="status-item">
+                    <span>Last Update:</span>
+                    <span id="last-update">--</span>
+                </div>
+            </div>
+        </header>
+
+        <div class="dashboard">
+            <!-- Video Feed -->
+            <div class="card">
+                <div class="card-header">
+                    <span class="card-title">📹 Live Video Feed</span>
+                    <span class="card-badge badge-green">LIVE</span>
+                </div>
+                <div class="video-container">
+                    <img class="video-feed" id="video-feed" src="/video_feed" alt="Live Video Feed">
+                    <div class="video-overlay">
+                        <div class="overlay-stat">
+                            <div>Current BPM</div>
+                            <div class="stat-value" id="overlay-bpm">--</div>
+                        </div>
+                        <div class="overlay-stat">
+                            <div>Movement</div>
+                            <div class="stat-value" id="overlay-movement">--</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Stats & Movement Graph -->
+            <div class="card">
+                <div class="card-header">
+                    <span class="card-title">📊 Movement Detection</span>
+                    <span class="card-badge badge-blue">Real-time</span>
+                </div>
+                <div class="stats-grid">
+                    <div class="stat-card">
+                        <div class="stat-label">Current BPM</div>
+                        <div class="stat-number green" id="current-bpm">--</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-label">Movement</div>
+                        <div class="stat-number blue" id="current-movement">--</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-label">Breaths Detected</div>
+                        <div class="stat-number purple" id="breath-count">0</div>
+                    </div>
+                </div>
+                <div class="graph-container" id="movement-graph"></div>
+            </div>
+
+            <!-- BPM Graph -->
+            <div class="card">
+                <div class="card-header">
+                    <span class="card-title">💨 Breaths Per Minute</span>
+                    <span class="card-badge badge-red">Live</span>
+                </div>
+                <div class="graph-container" id="bpm-graph"></div>
+            </div>
+
+            <!-- BPM History -->
+            <div class="card">
+                <div class="card-header">
+                    <span class="card-title">📈 12-Hour History</span>
+                    <span class="card-badge badge-purple">Historical</span>
+                </div>
+                <div class="graph-container" id="history-graph"></div>
+            </div>
+        </div>
+
+        <footer>
+            Breathing Monitor v1.0 | Built with FastAPI + WebSockets + Plotly
+        </footer>
+    </div>
+
+    <script>
+        // Configuration
+        const CONFIG = {
+            wsReconnectDelay: 2000,
+            graphUpdateInterval: 500,
+            historyUpdateInterval: 60000,
+            maxDataPoints: 600
+        };
+
+        // State
+        let ws = null;
+        let movementData = { time: [], movement: [] };
+        let bpmData = { time: [], bpm: [] };
+        let historyData = { time: [], bpm: [] };
+        let breathCount = 0;
+        let isConnected = false;
+
+        // Plotly layout defaults
+        const darkLayout = {
+            paper_bgcolor: 'rgba(0,0,0,0)',
+            plot_bgcolor: 'rgba(0,0,0,0)',
+            font: { color: '#94a3b8', size: 11 },
+            margin: { l: 50, r: 20, t: 10, b: 40 },
+            xaxis: {
+                gridcolor: '#334155',
+                linecolor: '#475569',
+                tickfont: { size: 10 }
+            },
+            yaxis: {
+                gridcolor: '#334155',
+                linecolor: '#475569',
+                tickfont: { size: 10 }
+            }
+        };
+
+        // Initialize graphs
+        function initGraphs() {
+            // Movement graph
+            Plotly.newPlot('movement-graph', [{
+                x: [],
+                y: [],
+                type: 'scatter',
+                mode: 'lines',
+                line: { color: '#3b82f6', width: 2 },
+                fill: 'tozeroy',
+                fillcolor: 'rgba(59, 130, 246, 0.1)'
+            }], {
+                ...darkLayout,
+                xaxis: { ...darkLayout.xaxis, title: 'Time (s)' },
+                yaxis: { ...darkLayout.yaxis, title: 'Movement' }
+            }, { responsive: true, displayModeBar: false });
+
+            // BPM graph
+            Plotly.newPlot('bpm-graph', [{
+                x: [],
+                y: [],
+                type: 'scatter',
+                mode: 'lines',
+                line: { color: '#ef4444', width: 2 },
+                fill: 'tozeroy',
+                fillcolor: 'rgba(239, 68, 68, 0.1)'
+            }], {
+                ...darkLayout,
+                xaxis: { ...darkLayout.xaxis, title: 'Time (s)' },
+                yaxis: { ...darkLayout.yaxis, title: 'BPM' }
+            }, { responsive: true, displayModeBar: false });
+
+            // History graph
+            Plotly.newPlot('history-graph', [{
+                x: [],
+                y: [],
+                type: 'scatter',
+                mode: 'lines+markers',
+                line: { color: '#8b5cf6', width: 2 },
+                marker: { size: 4 },
+                fill: 'tozeroy',
+                fillcolor: 'rgba(139, 92, 246, 0.1)'
+            }], {
+                ...darkLayout,
+                xaxis: { ...darkLayout.xaxis, title: 'Time' },
+                yaxis: { ...darkLayout.yaxis, title: 'Breaths/min' }
+            }, { responsive: true, displayModeBar: false });
+        }
+
+        // Update connection status UI
+        function updateConnectionStatus(connected) {
+            isConnected = connected;
+            const statusDot = document.getElementById('ws-status');
+            const statusText = document.getElementById('connection-text');
+            
+            if (connected) {
+                statusDot.classList.remove('disconnected');
+                statusText.textContent = 'Connected';
+            } else {
+                statusDot.classList.add('disconnected');
+                statusText.textContent = 'Disconnected';
+            }
+        }
+
+        // Connect to WebSocket
+        function connectWebSocket() {
+            const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+            const wsUrl = `${protocol}//${window.location.host}/ws`;
+            
+            ws = new WebSocket(wsUrl);
+            
+            ws.onopen = () => {
+                console.log('WebSocket connected');
+                updateConnectionStatus(true);
+            };
+            
+            ws.onmessage = (event) => {
+                const data = JSON.parse(event.data);
+                
+                if (data.type === 'heartbeat') return;
+                
+                // Update real-time stats
+                if (data.movement !== undefined) {
+                    document.getElementById('current-movement').textContent = data.movement.toFixed(2);
+                    document.getElementById('overlay-movement').textContent = data.movement.toFixed(1);
+                }
+                
+                if (data.bpm !== undefined) {
+                    document.getElementById('current-bpm').textContent = data.bpm.toFixed(1);
+                    document.getElementById('overlay-bpm').textContent = data.bpm.toFixed(1);
+                }
+                
+                if (data.is_breath) {
+                    breathCount++;
+                    document.getElementById('breath-count').textContent = breathCount;
+                }
+                
+                document.getElementById('last-update').textContent = new Date().toLocaleTimeString();
+            };
+            
+            ws.onclose = () => {
+                console.log('WebSocket disconnected');
+                updateConnectionStatus(false);
+                setTimeout(connectWebSocket, CONFIG.wsReconnectDelay);
+            };
+            
+            ws.onerror = (error) => {
+                console.error('WebSocket error:', error);
+                ws.close();
+            };
+        }
+
+        // Fetch and update graphs
+        async function updateGraphs() {
+            try {
+                const [movementRes, bpmRes] = await Promise.all([
+                    fetch('/api/movement'),
+                    fetch('/api/bpm')
+                ]);
+                
+                movementData = await movementRes.json();
+                bpmData = await bpmRes.json();
+                
+                document.getElementById('data-points').textContent = movementData.time.length;
+                
+                // Update movement graph
+                if (movementData.time.length > 0) {
+                    Plotly.update('movement-graph', {
+                        x: [movementData.time],
+                        y: [movementData.movement]
+                    });
+                }
+                
+                // Update BPM graph
+                if (bpmData.time.length > 0) {
+                    Plotly.update('bpm-graph', {
+                        x: [bpmData.time],
+                        y: [bpmData.bpm]
+                    });
+                }
+                
+            } catch (error) {
+                console.error('Error fetching graph data:', error);
+            }
+        }
+
+        // Fetch and update history
+        async function updateHistory() {
+            try {
+                const response = await fetch('/api/bpm_history');
+                historyData = await response.json();
+                
+                if (historyData.time.length > 0) {
+                    // Convert timestamps to Date objects
+                    const times = historyData.time.map(t => new Date(t * 1000));
+                    
+                    Plotly.update('history-graph', {
+                        x: [times],
+                        y: [historyData.bpm]
+                    });
+                }
+                
+            } catch (error) {
+                console.error('Error fetching history:', error);
+            }
+        }
+
+        // Initialize
+        document.addEventListener('DOMContentLoaded', () => {
+            initGraphs();
+            connectWebSocket();
+            
+            // Initial data fetch
+            updateGraphs();
+            updateHistory();
+            
+            // Set up periodic updates
+            setInterval(updateGraphs, CONFIG.graphUpdateInterval);
+            setInterval(updateHistory, CONFIG.historyUpdateInterval);
+        });
+
+        // Handle video feed errors
+        document.getElementById('video-feed').onerror = function() {
+            this.style.display = 'none';
+            this.parentElement.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:#94a3b8;">Video feed unavailable</div>';
+        };
+    </script>
+</body>
+</html>
